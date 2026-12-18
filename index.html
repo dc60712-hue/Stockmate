@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockMate 新手股票風險評估</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f4f6f9; color: #0f2537; }
+    header { background: #0f2537; color: #fff; padding: 16px 20px; }
+    .container { max-width: 960px; margin: 20px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .status { font-size: 14px; color: #475569; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e2e8f0; }
+    .sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    input, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 14px; }
+    .metric { background: #f8fafc; border-radius: 10px; padding: 12px; }
+    .metric strong { display: block; font-size: 20px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 style="margin:0;font-size:20px;">StockMate</h1>
+    <div id="data-status" class="status" style="color:#cbd5e1;">正在讀取盤後收盤價（prices.json）…</div>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <h2 style="margin:0 0 8px;font-size:17px;">每日盤後收盤行情</h2>
+      <input id="search" type="text" placeholder="搜尋股票代號或名稱（例如 0050、2330）" />
+      <table>
+        <thead>
+          <tr><th>代號</th><th>名稱</th><th>收盤價</th><th>漲跌</th></tr>
+        </thead>
+        <tbody id="price-rows">
+          <tr><td colspan="4">尚未載入資料</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 10px;font-size:17px;">投資金額模擬器</h2>
+      <div class="sim-grid">
+        <div>
+          <label>選擇股票</label>
+          <select id="stock-select"></select>
+        </div>
+        <div>
+          <label>預計投入資金（TWD）</label>
+          <input id="budget" type="number" value="30000" min="100" step="100" />
+        </div>
+        <div>
+          <label>模擬跌幅（%）</label>
+          <input id="drop-pct" type="number" value="10" min="0" max="80" step="1" />
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span>可買股數（零股估算）</span><strong id="shares">—</strong></div>
+        <div class="metric"><span>預估投入金額</span><strong id="est-cost">—</strong></div>
+        <div class="metric"><span>下跌後預估虧損</span><strong id="est-loss">—</strong></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 8px;font-size:17px;">收盤價比較圖</h2>
+      <canvas id="priceChart" height="120"></canvas>
+    </div>
+  </div>
+
+  <script>
+    let stocks = [];
+    let chart = null;
+
+    const rowsEl = document.getElementById("price-rows");
+    const selectEl = document.getElementById("stock-select");
+    const searchEl = document.getElementById("search");
+    const budgetEl = document.getElementById("budget");
+    const dropEl = document.getElementById("drop-pct");
+    const statusEl = document.getElementById("data-status");
+
+    function renderTable(filter = "") {
+      const q = filter.trim().toLowerCase();
+      const list = stocks.filter(s =>
+        s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
+      );
+      if (!list.length) {
+        rowsEl.innerHTML = '<tr><td colspan="4">查無符合股票</td></tr>';
+        return;
+      }
+      rowsEl.innerHTML = list.slice(0, 50).map(s => `
+        <tr>
+          <td>${s.code}</td>
+          <td>${s.name}</td>
+          <td>${s.close != null ? s.close : "—"}</td>
+          <td>${s.change || "—"}</td>
+        </tr>
+      `).join("");
+    }
+
+    function updateSim() {
+      const code = selectEl.value;
+      const item = stocks.find(s => s.code === code);
+      const budget = Number(budgetEl.value) || 0;
+      const drop = (Number(dropEl.value) || 0) / 100;
+      if (!item || !item.close) {
+        document.getElementById("shares").textContent = "—";
+        document.getElementById("est-cost").textContent = "—";
+        document.getElementById("est-loss").textContent = "—";
+        return;
+      }
+      const shares = Math.floor(budget / item.close);
+      const cost = shares * item.close;
+      const loss = Math.round(cost * drop);
+      document.getElementById("shares").textContent = shares.toLocaleString() + " 股";
+      document.getElementById("est-cost").textContent = "NT$ " + cost.toLocaleString();
+      document.getElementById("est-loss").textContent = "-NT$ " + loss.toLocaleString();
+    }
+
+    function renderChart() {
+      const top = stocks.filter(s => s.close != null).slice(0, 8);
+      const ctx = document.getElementById("priceChart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: top.map(s => `${s.code} ${s.name}`),
+          datasets: [{ label: "收盤價 (TWD)", data: top.map(s => s.close) }]
+        }
+      });
+    }
+
+    async function loadPrices() {
+      try {
+        const res = await fetch("./prices.json?t=" + Date.now());
+        if (!res.ok) throw new Error("找不到 prices.json");
+        const data = await res.json();
+        stocks = Array.isArray(data.stocks) ? data.stocks : [];
+        statusEl.textContent = `資料日期：${data.date || "未知"}（共 ${stocks.length} 檔盤後收盤價）`;
+
+        const featured = ["0050", "2330", "2317", "2454", "0056", "00878"];
+        const ordered = [
+          ...stocks.filter(s => featured.includes(s.code)),
+          ...stocks.filter(s => !featured.includes(s.code))
+        ];
+        stocks = ordered;
+
+        selectEl.innerHTML = stocks.slice(0, 200).map(s =>
+          `<option value="${s.code}">${s.code} ${s.name}（${s.close}）</option>`
+        ).join("");
+
+        renderTable();
+        updateSim();
+        renderChart();
+      } catch (err) {
+        statusEl.textContent = "尚未產生 prices.json，請先到 GitHub Actions 執行一次 Update TWSE Prices。";
+      }
+    }
+
+    searchEl.addEventListener("input", e => renderTable(e.target.value));
+    selectEl.addEventListener("change", updateSim);
+    budgetEl.addEventListener("input", updateSim);
+    dropEl.addEventListener("input", updateSim);
+    loadPrices();
+  </script>
+</body>
+</html>
