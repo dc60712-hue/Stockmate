@@ -3,165 +3,444 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StockMate 新手股票風險評估</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <title>StockMate｜台股風險評估 × Gemini AI 診斷</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f4f6f9; color: #0f2537; }
-    header { background: #0f2537; color: #fff; padding: 16px 20px; }
-    .container { max-width: 960px; margin: 20px auto; padding: 0 16px; }
-    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-    .status { font-size: 14px; color: #475569; margin-top: 6px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e2e8f0; }
-    .sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-    input, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; }
-    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 14px; }
-    .metric { background: #f8fafc; border-radius: 10px; padding: 12px; }
-    .metric strong { display: block; font-size: 20px; margin-top: 4px; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif; }
+    .chat-scroll::-webkit-scrollbar { width: 6px; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
   </style>
 </head>
-<body>
-  <header>
-    <h1 style="margin:0;font-size:20px;">StockMate</h1>
-    <div id="data-status" class="status" style="color:#cbd5e1;">正在讀取盤後收盤價（prices.json）…</div>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold text-lg">S</span>
+        <div>
+          <h1 class="font-bold text-lg leading-tight text-slate-900">StockMate 台股風險評估</h1>
+          <p id="priceMeta" class="text-xs text-slate-500">正在載入 prices.json 收盤資料...</p>
+        </div>
+      </div>
+
+      <!-- Gemini API Key 設定區 -->
+      <div class="flex items-center gap-2 bg-slate-100 rounded-xl px-3 py-1.5">
+        <span id="keyStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+        <input
+          id="apiKeyInput"
+          type="password"
+          placeholder="貼上 Gemini API Key"
+          class="bg-transparent text-xs w-44 sm:w-52 focus:outline-none text-slate-700"
+        />
+        <button
+          id="saveKeyBtn"
+          class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-2.5 py-1 rounded-lg transition"
+        >
+          儲存
+        </button>
+        <button
+          id="clearKeyBtn"
+          class="text-xs text-slate-500 hover:text-rose-600 px-1 transition"
+          title="清除本機金鑰"
+        >
+          清除
+        </button>
+      </div>
+    </div>
   </header>
 
-  <div class="container">
-    <div class="card">
-      <h2 style="margin:0 0 8px;font-size:17px;">每日盤後收盤行情</h2>
-      <input id="search" type="text" placeholder="搜尋股票代號或名稱（例如 0050、2330）" />
-      <table>
-        <thead>
-          <tr><th>代號</th><th>名稱</th><th>收盤價</th><th>漲跌</th></tr>
-        </thead>
-        <tbody id="price-rows">
-          <tr><td colspan="4">尚未載入資料</td></tr>
-        </tbody>
-      </table>
-    </div>
+  <main class="max-w-6xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- 左欄：股票選擇與風險計算 -->
+    <section class="lg:col-span-7 space-y-5">
+      <!-- 參數輸入卡片 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <h2 class="font-bold text-base text-slate-900">1. 股票與投資參數設定</h2>
 
-    <div class="card">
-      <h2 style="margin:0 0 10px;font-size:17px;">投資金額模擬器</h2>
-      <div class="sim-grid">
-        <div>
-          <label>選擇股票</label>
-          <select id="stock-select"></select>
-        </div>
-        <div>
-          <label>預計投入資金（TWD）</label>
-          <input id="budget" type="number" value="30000" min="100" step="100" />
-        </div>
-        <div>
-          <label>模擬跌幅（%）</label>
-          <input id="drop-pct" type="number" value="10" min="0" max="80" step="1" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">選擇股票（自動讀取每日收盤價）</label>
+            <select id="stockSelect" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">預計投入金額（NT$）</label>
+            <input id="investAmount" type="number" value="50000" min="1000" step="1000" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">總閒置資金（NT$，計算集中度）</label>
+            <input id="totalFunds" type="number" value="200000" min="1000" step="1000" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">預計持有期間（月）</label>
+            <input id="holdingMonths" type="number" value="12" min="1" max="240" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">最大承受虧損比例（%）</label>
+            <input id="maxLossPct" type="number" value="15" min="1" max="100" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div class="sm:col-span-2">
+            <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+              <span>模擬下跌幅度</span>
+              <span id="dropPctLabel" class="text-rose-600 font-bold">-20%</span>
+            </div>
+            <input id="dropPct" type="range" min="5" max="60" value="20" class="w-full accent-indigo-600" />
+          </div>
         </div>
       </div>
-      <div class="metrics">
-        <div class="metric"><span>可買股數（零股估算）</span><strong id="shares">—</strong></div>
-        <div class="metric"><span>預估投入金額</span><strong id="est-cost">—</strong></div>
-        <div class="metric"><span>下跌後預估虧損</span><strong id="est-loss">—</strong></div>
-      </div>
-    </div>
 
-    <div class="card">
-      <h2 style="margin:0 0 8px;font-size:17px;">收盤價比較圖</h2>
-      <canvas id="priceChart" height="120"></canvas>
-    </div>
-  </div>
+      <!-- 規則式風險評估結果 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-base text-slate-900">2. 客觀風險分數評估</h2>
+          <span id="riskBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-800">中度風險</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-slate-50 rounded-xl p-3">
+            <p class="text-[11px] text-slate-500">風險分數</p>
+            <p id="riskScoreVal" class="text-2xl font-bold text-slate-900">--</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3">
+            <p class="text-[11px] text-slate-500">資金集中度</p>
+            <p id="concentrationVal" class="text-lg font-bold text-slate-900">--</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3">
+            <p class="text-[11px] text-slate-500">模擬帳面虧損</p>
+            <p id="simLossVal" class="text-lg font-bold text-rose-600">--</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3">
+            <p class="text-[11px] text-slate-500">可買股數（估算）</p>
+            <p id="estSharesVal" class="text-lg font-bold text-indigo-600">--</p>
+          </div>
+        </div>
+
+        <!-- 進度條 -->
+        <div>
+          <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+            <div id="riskBar" class="h-full bg-amber-500 transition-all duration-300" style="width: 50%"></div>
+          </div>
+          <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+            <span>0（低風險）</span>
+            <span>50（中風險）</span>
+            <span>100（高風險）</span>
+          </div>
+        </div>
+
+        <!-- 一鍵產生 Gemini 診斷報告 -->
+        <button
+          id="diagnoseBtn"
+          class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2"
+        >
+          <span>一鍵產生 Gemini AI 個人化風險診斷報告</span>
+        </button>
+
+        <div id="diagnosisBox" class="hidden bg-indigo-50 border border-indigo-100 rounded-xl p-4 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap"></div>
+      </div>
+    </section>
+
+    <!-- 右欄：Gemini AI 股票小老師對話視窗 -->
+    <section class="lg:col-span-5 flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden h-[620px]">
+      <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+        <h2 class="font-bold text-base text-slate-900">AI 股票小老師</h2>
+        <p class="text-xs text-slate-500">自動帶入你目前的股票與模擬參數，可連續追問</p>
+      </div>
+
+      <!-- 快捷提問按鈕 -->
+      <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap gap-1.5">
+        <button class="quick-q text-[11px] bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 px-2.5 py-1 rounded-full transition" data-q="用新手聽得懂的方式解釋，我這筆投資最大的風險是什麼？">最大的風險是什麼？</button>
+        <button class="quick-q text-[11px] bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 px-2.5 py-1 rounded-full transition" data-q="如果這檔股票真的下跌到我設定的模擬跌幅，我該怎麼應對？">跌了怎麼應對？</button>
+        <button class="quick-q text-[11px] bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 px-2.5 py-1 rounded-full transition" data-q="什麼是分散投資？對我目前的資金集中度有什麼建議？">資金集中度建議</button>
+      </div>
+
+      <!-- 對話訊息區 -->
+      <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 chat-scroll text-sm">
+        <div class="bg-slate-100 text-slate-700 rounded-2xl rounded-tl-sm px-3.5 py-2.5 max-w-[90%]">
+          你好！我是 StockMate AI 股票小老師。請先在右上角輸入你的 <b>Gemini API Key</b>（金鑰只會保存在你的瀏覽器本機，不會上傳到 GitHub），就可以產生診斷報告或隨時問我問題喔！
+        </div>
+      </div>
+
+      <!-- 輸入框 -->
+      <form id="chatForm" class="p-3 border-t border-slate-200 flex gap-2 bg-white">
+        <input
+          id="chatInput"
+          type="text"
+          placeholder="輸入想問的問題..."
+          class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <button
+          id="sendBtn"
+          type="submit"
+          class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-xl transition"
+        >
+          送出
+        </button>
+      </form>
+    </section>
+  </main>
 
   <script>
+    // ========= 1. 全域狀態 =========
+    const STORAGE_KEY = "stockmate_gemini_api_key";
     let stocks = [];
-    let chart = null;
+    let chatHistory = [];
+    let currentRiskData = {};
 
-    const rowsEl = document.getElementById("price-rows");
-    const selectEl = document.getElementById("stock-select");
-    const searchEl = document.getElementById("search");
-    const budgetEl = document.getElementById("budget");
-    const dropEl = document.getElementById("drop-pct");
-    const statusEl = document.getElementById("data-status");
+    const FALLBACK_STOCKS = [
+      { code: "2330", name: "台積電", price: 1050 },
+      { code: "0050", name: "元大台灣50", price: 195 },
+      { code: "0056", name: "元大高股息", price: 37.5 },
+      { code: "2317", name: "鴻海", price: 188 }
+    ];
 
-    function renderTable(filter = "") {
-      const q = filter.trim().toLowerCase();
-      const list = stocks.filter(s =>
-        s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
-      );
-      if (!list.length) {
-        rowsEl.innerHTML = '<tr><td colspan="4">查無符合股票</td></tr>';
-        return;
+    // ========= 2. API Key 管理（僅存 localStorage） =========
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const keyStatusDot = document.getElementById("keyStatusDot");
+
+    function updateKeyStatus() {
+      const saved = localStorage.getItem(STORAGE_KEY) || "";
+      apiKeyInput.value = saved;
+      if (saved) {
+        keyStatusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500";
+        keyStatusDot.title = "已設定 API Key（僅存本機）";
+      } else {
+        keyStatusDot.className = "w-2.5 h-2.5 rounded-full bg-slate-400";
+        keyStatusDot.title = "尚未設定 API Key";
       }
-      rowsEl.innerHTML = list.slice(0, 50).map(s => `
-        <tr>
-          <td>${s.code}</td>
-          <td>${s.name}</td>
-          <td>${s.close != null ? s.close : "—"}</td>
-          <td>${s.change || "—"}</td>
-        </tr>
-      `).join("");
     }
 
-    function updateSim() {
-      const code = selectEl.value;
-      const item = stocks.find(s => s.code === code);
-      const budget = Number(budgetEl.value) || 0;
-      const drop = (Number(dropEl.value) || 0) / 100;
-      if (!item || !item.close) {
-        document.getElementById("shares").textContent = "—";
-        document.getElementById("est-cost").textContent = "—";
-        document.getElementById("est-loss").textContent = "—";
-        return;
-      }
-      const shares = Math.floor(budget / item.close);
-      const cost = shares * item.close;
-      const loss = Math.round(cost * drop);
-      document.getElementById("shares").textContent = shares.toLocaleString() + " 股";
-      document.getElementById("est-cost").textContent = "NT$ " + cost.toLocaleString();
-      document.getElementById("est-loss").textContent = "-NT$ " + loss.toLocaleString();
-    }
+    document.getElementById("saveKeyBtn").addEventListener("click", () => {
+      const val = apiKeyInput.value.trim();
+      if (!val) return alert("請先貼上 Gemini API Key");
+      localStorage.setItem(STORAGE_KEY, val);
+      updateKeyStatus();
+      alert("已儲存至你的瀏覽器本機（不會寫入 GitHub）！");
+    });
 
-    function renderChart() {
-      const top = stocks.filter(s => s.close != null).slice(0, 8);
-      const ctx = document.getElementById("priceChart").getContext("2d");
-      if (chart) chart.destroy();
-      chart = new Chart(ctx, {
-        type: "bar",
-        data: {
-          labels: top.map(s => `${s.code} ${s.name}`),
-          datasets: [{ label: "收盤價 (TWD)", data: top.map(s => s.close) }]
-        }
-      });
-    }
+    document.getElementById("clearKeyBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      updateKeyStatus();
+    });
 
+    // ========= 3. 讀取 prices.json =========
     async function loadPrices() {
+      const metaEl = document.getElementById("priceMeta");
       try {
-        const res = await fetch("./prices.json?t=" + Date.now());
-        if (!res.ok) throw new Error("找不到 prices.json");
+        const res = await fetch("./prices.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("無法讀取 prices.json");
         const data = await res.json();
-        stocks = Array.isArray(data.stocks) ? data.stocks : [];
-        statusEl.textContent = `資料日期：${data.date || "未知"}（共 ${stocks.length} 檔盤後收盤價）`;
 
-        const featured = ["0050", "2330", "2317", "2454", "0056", "00878"];
-        const ordered = [
-          ...stocks.filter(s => featured.includes(s.code)),
-          ...stocks.filter(s => !featured.includes(s.code))
-        ];
-        stocks = ordered;
+        // 相容常見的 prices.json 結構（陣列或 { stocks / data / date }）
+        const list = Array.isArray(data)
+          ? data
+          : (data.stocks || data.data || data.prices || []);
 
-        selectEl.innerHTML = stocks.slice(0, 200).map(s =>
-          `<option value="${s.code}">${s.code} ${s.name}（${s.close}）</option>`
-        ).join("");
+        const normalized = Array.isArray(list)
+          ? list.map(item => ({
+              code: String(item.code || item.symbol || item.ticker || ""),
+              name: String(item.name || item.title || item.code || "未知股票"),
+              price: Number(item.close ?? item.price ?? 0)
+            })).filter(s => s.code && s.price > 0)
+          : [];
 
-        renderTable();
-        updateSim();
-        renderChart();
+        if (normalized.length > 0) {
+          stocks = normalized;
+          const dateText = data.updated_at || data.date || data.trade_date || "最新交易日";
+          metaEl.textContent = `資料來源：prices.json（${dateText}）`;
+        } else {
+          throw new Error("prices.json 無有效股價陣列");
+        }
       } catch (err) {
-        statusEl.textContent = "尚未產生 prices.json，請先到 GitHub Actions 執行一次 Update TWSE Prices。";
+        stocks = FALLBACK_STOCKS;
+        metaEl.textContent = "目前顯示預設示範股價（找不到或無法解析 prices.json）";
+      }
+
+      const select = document.getElementById("stockSelect");
+      select.innerHTML = stocks.map((s, idx) =>
+        `<option value="${idx}">${s.code} ${s.name}（收盤價 NT$ ${s.price}）</option>`
+      ).join("");
+
+      calculateRisk();
+    }
+
+    // ========= 4. 規則式風險計算 =========
+    function calculateRisk() {
+      const idx = Number(document.getElementById("stockSelect").value || 0);
+      const stock = stocks[idx] || FALLBACK_STOCKS[0];
+      const investAmount = Math.max(0, Number(document.getElementById("investAmount").value) || 0);
+      const totalFunds = Math.max(1, Number(document.getElementById("totalFunds").value) || 1);
+      const holdingMonths = Math.max(1, Number(document.getElementById("holdingMonths").value) || 1);
+      const maxLossPct = Math.max(1, Number(document.getElementById("maxLossPct").value) || 1);
+      const dropPct = Number(document.getElementById("dropPct").value) || 20;
+
+      document.getElementById("dropPctLabel").textContent = `-${dropPct}%`;
+
+      const concentrationPct = Math.min(100, (investAmount / totalFunds) * 100);
+      const simLoss = investAmount * (dropPct / 100);
+      const estShares = Math.floor(investAmount / stock.price);
+
+      // 風險分數 (0–100)：集中度(35) + 跌幅超出承受度(35) + 短期持有壓力(30)
+      const concentrationScore = Math.min(35, concentrationPct * 0.5);
+      const lossRatioScore = Math.min(35, (dropPct / maxLossPct) * 20);
+      const horizonScore = holdingMonths < 6 ? 30 : holdingMonths < 12 ? 20 : holdingMonths < 36 ? 12 : 6;
+      const totalScore = Math.round(Math.min(100, Math.max(0, concentrationScore + lossRatioScore + horizonScore)));
+
+      let level = "低度風險";
+      let badgeClass = "bg-emerald-100 text-emerald-800";
+      let barClass = "bg-emerald-500";
+      if (totalScore >= 70) {
+        level = "高度風險";
+        badgeClass = "bg-rose-100 text-rose-800";
+        barClass = "bg-rose-500";
+      } else if (totalScore >= 40) {
+        level = "中度風險";
+        badgeClass = "bg-amber-100 text-amber-800";
+        barClass = "bg-amber-500";
+      }
+
+      document.getElementById("riskScoreVal").textContent = `${totalScore} / 100`;
+      document.getElementById("concentrationVal").textContent = `${concentrationPct.toFixed(1)}%`;
+      document.getElementById("simLossVal").textContent = `-NT$ ${Math.round(simLoss).toLocaleString()}`;
+      document.getElementById("estSharesVal").textContent = `${estShares.toLocaleString()} 股`;
+
+      const badge = document.getElementById("riskBadge");
+      badge.textContent = level;
+      badge.className = `text-xs font-semibold px-3 py-1 rounded-full ${badgeClass}`;
+
+      const bar = document.getElementById("riskBar");
+      bar.style.width = `${totalScore}%`;
+      bar.className = `h-full transition-all duration-300 ${barClass}`;
+
+      currentRiskData = {
+        stock: `${stock.code} ${stock.name}`,
+        price: stock.price,
+        investAmount,
+        totalFunds,
+        concentrationPct: concentrationPct.toFixed(1),
+        holdingMonths,
+        maxLossPct,
+        dropPct,
+        simLoss: Math.round(simLoss),
+        estShares,
+        totalScore,
+        level
+      };
+    }
+
+    ["stockSelect", "investAmount", "totalFunds", "holdingMonths", "maxLossPct", "dropPct"].forEach(id => {
+      document.getElementById(id).addEventListener("input", calculateRisk);
+    });
+
+    // ========= 5. 呼叫 Gemini API (gemini-2.5-flash) =========
+    async function callGemini(contents) {
+      const apiKey = localStorage.getItem(STORAGE_KEY) || "";
+      if (!apiKey) {
+        throw new Error("請先在右上角輸入並儲存你的 Gemini API Key！");
+      }
+
+      const systemText = `你是 StockMate 的「台股新手風險評估與理財小老師」。
+請用繁體中文、白話易懂、結構清楚的方式回答，並嚴格依據以下系統算出的真實數據（不要自行捏造股價）：
+- 選擇標的：${currentRiskData.stock}（收盤價 NT$ ${currentRiskData.price}）
+- 預計投入金額：NT$ ${currentRiskData.investAmount?.toLocaleString()}
+- 總閒置資金：NT$ ${currentRiskData.totalFunds?.toLocaleString()}（資金集中度 ${currentRiskData.concentrationPct}%）
+- 預計持有期間：${currentRiskData.holdingMonths} 個月
+- 最大承受虧損：${currentRiskData.maxLossPct}%
+- 模擬下跌幅度：-${currentRiskData.dropPct}%（模擬帳面虧損 -NT$ ${currentRiskData.simLoss?.toLocaleString()}）
+- 客觀風險分數：${currentRiskData.totalScore}/100（${currentRiskData.level}）
+提醒：請保持客觀中立，提供教育性說明而非保證獲利的投資建議。`;
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemText }] },
+            contents
+          })
+        }
+      );
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini API 呼叫失敗（${res.status}）：${errText.slice(0, 120)}`);
+      }
+      const data = await res.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || "（AI 沒有回傳內容）";
+    }
+
+    // 一鍵診斷報告
+    document.getElementById("diagnoseBtn").addEventListener("click", async () => {
+      const box = document.getElementById("diagnosisBox");
+      const btn = document.getElementById("diagnoseBtn");
+      box.classList.remove("hidden");
+      box.textContent = "Gemini AI 正在分析你的風險數據...";
+      btn.disabled = true;
+
+      try {
+        const reply = await callGemini([
+          {
+            role: "user",
+            parts: [{ text: "請根據我目前的股票與參數，產出一份簡潔的個人化風險診斷報告，包含：1. 分數解讀 2. 最大風險提醒 3. 給新手的 2 個具體調整建議。" }]
+          }
+        ]);
+        box.textContent = reply;
+      } catch (err) {
+        box.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // ========= 6. 多輪對話視窗 =========
+    const chatMessages = document.getElementById("chatMessages");
+
+    function appendMessage(role, text) {
+      const div = document.createElement("div");
+      if (role === "user") {
+        div.className = "ml-auto bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-3.5 py-2 max-w-[85%] whitespace-pre-wrap";
+      } else {
+        div.className = "bg-slate-100 text-slate-800 rounded-2xl rounded-tl-sm px-3.5 py-2.5 max-w-[90%] whitespace-pre-wrap";
+      }
+      div.textContent = text;
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      return div;
+    }
+
+    async function sendChat(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      appendMessage("user", trimmed);
+      chatHistory.push({ role: "user", parts: [{ text: trimmed }] });
+
+      const loadingBubble = appendMessage("model", "思考中...");
+      try {
+        const reply = await callGemini(chatHistory);
+        loadingBubble.textContent = reply;
+        chatHistory.push({ role: "model", parts: [{ text: reply }] });
+      } catch (err) {
+        loadingBubble.textContent = err.message;
       }
     }
 
-    searchEl.addEventListener("input", e => renderTable(e.target.value));
-    selectEl.addEventListener("change", updateSim);
-    budgetEl.addEventListener("input", updateSim);
-    dropEl.addEventListener("input", updateSim);
+    document.getElementById("chatForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("chatInput");
+      const text = input.value;
+      input.value = "";
+      sendChat(text);
+    });
+
+    document.querySelectorAll(".quick-q").forEach(btn => {
+      btn.addEventListener("click", () => sendChat(btn.dataset.q));
+    });
+
+    // 初始化
+    updateKeyStatus();
     loadPrices();
   </script>
 </body>
