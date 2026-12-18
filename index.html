@@ -19,7 +19,7 @@
         <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold text-lg">S</span>
         <div>
           <h1 class="font-bold text-lg leading-tight text-slate-900">StockMate 台股風險評估</h1>
-          <p id="priceMeta" class="text-xs text-slate-500">正在載入 prices.json 收盤資料...</p>
+          <p id="priceMeta" class="text-xs text-slate-500">載入收盤資料中...</p>
         </div>
       </div>
 
@@ -150,7 +150,7 @@
       </div>
 
       <!-- 快捷提問按鈕 -->
-      <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap gap-1.5">
+      <div class="px-2.5 py-2.5 border-b border-slate-100 flex flex-wrap gap-1.5">
         <button class="quick-q text-[11px] bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 px-2.5 py-1 rounded-full transition" data-q="用新手聽得懂的方式解釋，我這筆投資最大的風險是什麼？">最大的風險是什麼？</button>
         <button class="quick-q text-[11px] bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 px-2.5 py-1 rounded-full transition" data-q="如果這檔股票真的下跌到我設定的模擬跌幅，我該怎麼應對？">跌了怎麼應對？</button>
         <button class="quick-q text-[11px] bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 px-2.5 py-1 rounded-full transition" data-q="什麼是分散投資？對我目前的資金集中度有什麼建議？">資金集中度建議</button>
@@ -196,7 +196,7 @@
       { code: "2317", name: "鴻海", price: 188 }
     ];
 
-    // ========= 2. API Key 管理（僅存 localStorage） =========
+    // ========= 2. API Key 管理 (僅存 localStorage) =========
     const apiKeyInput = document.getElementById("apiKeyInput");
     const keyStatusDot = document.getElementById("keyStatusDot");
 
@@ -205,7 +205,7 @@
       apiKeyInput.value = saved;
       if (saved) {
         keyStatusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500";
-        keyStatusDot.title = "已設定 API Key（僅存本機）";
+        keyStatusDot.title = "已設定 API Key (僅存本機)";
       } else {
         keyStatusDot.className = "w-2.5 h-2.5 rounded-full bg-slate-400";
         keyStatusDot.title = "尚未設定 API Key";
@@ -217,7 +217,7 @@
       if (!val) return alert("請先貼上 Gemini API Key");
       localStorage.setItem(STORAGE_KEY, val);
       updateKeyStatus();
-      alert("已儲存至你的瀏覽器本機（不會寫入 GitHub）！");
+      alert("已儲存至瀏覽器本機！");
     });
 
     document.getElementById("clearKeyBtn").addEventListener("click", () => {
@@ -233,7 +233,6 @@
         if (!res.ok) throw new Error("無法讀取 prices.json");
         const data = await res.json();
 
-        // 相容常見的 prices.json 結構（陣列或 { stocks / data / date }）
         const list = Array.isArray(data)
           ? data
           : (data.stocks || data.data || data.prices || []);
@@ -249,18 +248,18 @@
         if (normalized.length > 0) {
           stocks = normalized;
           const dateText = data.updated_at || data.date || data.trade_date || "最新交易日";
-          metaEl.textContent = `資料來源：prices.json（${dateText}）`;
+          metaEl.textContent = `資料來源: prices.json (${dateText})`;
         } else {
           throw new Error("prices.json 無有效股價陣列");
         }
       } catch (err) {
         stocks = FALLBACK_STOCKS;
-        metaEl.textContent = "目前顯示預設示範股價（找不到或無法解析 prices.json）";
+        metaEl.textContent = "目前顯示預設示範股價 (讀取失敗時備用)";
       }
 
       const select = document.getElementById("stockSelect");
       select.innerHTML = stocks.map((s, idx) =>
-        `<option value="${idx}">${s.code} ${s.name}（收盤價 NT$ ${s.price}）</option>`
+        `<option value="${idx}">${s.code} ${s.name} (收盤價 NT$ ${s.price})</option>`
       ).join("");
 
       calculateRisk();
@@ -282,7 +281,6 @@
       const simLoss = investAmount * (dropPct / 100);
       const estShares = Math.floor(investAmount / stock.price);
 
-      // 風險分數 (0–100)：集中度(35) + 跌幅超出承受度(35) + 短期持有壓力(30)
       const concentrationScore = Math.min(35, concentrationPct * 0.5);
       const lossRatioScore = Math.min(35, (dropPct / maxLossPct) * 20);
       const horizonScore = holdingMonths < 6 ? 30 : holdingMonths < 12 ? 20 : holdingMonths < 36 ? 12 : 6;
@@ -334,7 +332,7 @@
       document.getElementById(id).addEventListener("input", calculateRisk);
     });
 
-    // ========= 5. 呼叫 Gemini API (gemini-2.5-flash) =========
+    // ========= 5. 呼叫 Gemini API (gemini-1.5-flash) =========
     async function callGemini(contents) {
       const apiKey = localStorage.getItem(STORAGE_KEY) || "";
       if (!apiKey) {
@@ -342,18 +340,18 @@
       }
 
       const systemText = `你是 StockMate 的「台股新手風險評估與理財小老師」。
-請用繁體中文、白話易懂、結構清楚的方式回答，並嚴格依據以下系統算出的真實數據（不要自行捏造股價）：
-- 選擇標的：${currentRiskData.stock}（收盤價 NT$ ${currentRiskData.price}）
-- 預計投入金額：NT$ ${currentRiskData.investAmount?.toLocaleString()}
-- 總閒置資金：NT$ ${currentRiskData.totalFunds?.toLocaleString()}（資金集中度 ${currentRiskData.concentrationPct}%）
-- 預計持有期間：${currentRiskData.holdingMonths} 個月
-- 最大承受虧損：${currentRiskData.maxLossPct}%
-- 模擬下跌幅度：-${currentRiskData.dropPct}%（模擬帳面虧損 -NT$ ${currentRiskData.simLoss?.toLocaleString()}）
-- 客觀風險分數：${currentRiskData.totalScore}/100（${currentRiskData.level}）
-提醒：請保持客觀中立，提供教育性說明而非保證獲利的投資建議。`;
+請用繁體中文、白話易懂、結構清楚的方式回答，並嚴格依據以下系統算出的真實數據：
+- 選擇標的: ${currentRiskData.stock} (收盤價 NT$ ${currentRiskData.price})
+- 預計投入金額: NT$ ${currentRiskData.investAmount?.toLocaleString()}
+- 總閒置資金: NT$ ${currentRiskData.totalFunds?.toLocaleString()} (資金集中度 ${currentRiskData.concentrationPct}%)
+- 預計持有期間: ${currentRiskData.holdingMonths} 個月
+- 最大承受虧損: ${currentRiskData.maxLossPct}%
+- 模擬下跌幅度: -${currentRiskData.dropPct}% (模擬帳面虧損 -NT$ ${currentRiskData.simLoss?.toLocaleString()})
+- 客觀風險分數: ${currentRiskData.totalScore}/100 (${currentRiskData.level})
+提醒: 請保持客觀中立，提供教育性說明而非保證獲利的投資建議。`;
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -366,7 +364,7 @@
 
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error(`Gemini API 呼叫失敗（${res.status}）：${errText.slice(0, 120)}`);
+        throw new Error(`Gemini API 呼叫失敗 (${res.status}): ${errText.slice(0, 120)}`);
       }
       const data = await res.json();
       return data.candidates?.[0]?.content?.parts?.[0]?.text || "（AI 沒有回傳內容）";
@@ -384,7 +382,7 @@
         const reply = await callGemini([
           {
             role: "user",
-            parts: [{ text: "請根據我目前的股票與參數，產出一份簡潔的個人化風險診斷報告，包含：1. 分數解讀 2. 最大風險提醒 3. 給新手的 2 個具體調整建議。" }]
+            parts: [{ text: "請根據我目前的股票與參數，產出一份簡潔的個人化風險診斷報告，包含: 1. 分數解讀 2. 最大風險提醒 3. 給新手的 2 個具體調整建議。" }]
           }
         ]);
         box.textContent = reply;
